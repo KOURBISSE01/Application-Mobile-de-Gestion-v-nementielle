@@ -1,0 +1,43 @@
+<!-- ============================================================ -->
+<!-- android/app/src/main/AndroidManifest.xml                    -->
+<!-- Ajoutez ces permissions dans votre AndroidManifest.xml      -->
+<!-- ============================================================ -->
+
+<!-- Permission caméra (obligatoire pour mobile_scanner) -->
+<uses-permission android:name="android.permission.CAMERA" />
+
+<!-- Permission Internet (pour Firebase) -->
+<uses-permission android:name="android.permission.INTERNET" />
+
+<!-- Permission stockage (pour export Excel) -->
+<uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" />
+<uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE"
+    android:maxSdkVersion="28" />
+
+<!-- Feature caméra -->
+<uses-feature android:name="android.hardware.camera" android:required="false" />
+<uses-feature android:name="android.hardware.camera.autofocus" android:required="false" />
+
+<!-- ============================================================ -->
+<!-- Dans <application>, ajoutez aussi :                          -->
+<!-- ============================================================ -->
+<!--
+<application
+    android:label="Club Attendance"
+    android:name="${applicationName}"
+    android:icon="@mipmap/ic_launcher"
+    android:usesCleartextTraffic="true">
+    ...
+    
+    <!-- FileProvider pour le partage de fichiers (export Excel) -->
+    <provider
+        android:name="androidx.core.content.FileProvider"
+        android:authorities="${applicationId}.fileprovider"
+        android:exported="false"
+        android:grantUriPermissions="true">
+        <meta-data
+            android:name="android.support.FILE_PROVIDER_PATHS"
+            android:resource="@xml/file_paths" />
+    </provider>
+</application>
+-->
