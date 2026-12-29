@@ -20,20 +20,51 @@ service cloud.firestore {
       allow write: if request.auth != null
                    && request.auth.token.firebase.sign_in_provider != 'anonymous';
 
+      // Membre (anonyme) : incrémenter participant_count de exactement 1,
+      // sur un événement actif, sans toucher aux autres champs, et
+      // seulement dans le même batch que la création de SA fiche participant.
+      allow update: if isMember()
+                    && isActiveEvent(resource.data)
+                    && request.resource.data.diff(resource.data).affectedKeys()
+                         .hasOnly(['participant_count'])
+                    && request.resource.data.participant_count
+                         == resource.data.get('participant_count', 0) + 1
+                    && !exists(participantPath(eventId, request.auth.uid))
+                    && existsAfter(participantPath(eventId, request.auth.uid));
+
       // ──────────────────────────────────────────
       // Sous-collection : participants
       // ──────────────────────────────────────────
       match /participants/{userId} {
 
-        // Lecture : uniquement les admins
+        // Lecture : admins
         allow read: if request.auth != null
                     && request.auth.token.firebase.sign_in_provider != 'anonymous';
 
-        // Création : un utilisateur authentifié peut s'enregistrer
-        // avec son propre UID comme ID de document (anti-double-scan)
+        // Lecture : un membre peut vérifier SA propre fiche (anti-double-scan)
+        // sur un événement actif. get uniquement, pas de list.
+        allow get: if isMember()
+                   && request.auth.uid == userId
+                   && isActiveEvent(get(eventPath(eventId)).data);
+
+        // Création (admins) : inchangée
         allow create: if request.auth != null
+                      && request.auth.token.firebase.sign_in_provider != 'anonymous'
                       && request.auth.uid == userId
                       && isValidParticipant();
+
+        // Création (membre) : sa propre fiche, une seule fois (create ne
+        // s'applique jamais à un doc existant, update est réservé aux admins),
+        // sur un événement actif, avec participant_count +1 dans le même batch.
+        allow create: if isMember()
+                      && request.auth.uid == userId
+                      && isValidParticipant()
+                      && request.resource.data.keys().hasOnly(['nom', 'event_id', 'timestamp'])
+                      && request.resource.data.event_id == eventId
+                      && request.resource.data.timestamp == request.time
+                      && isActiveEvent(get(eventPath(eventId)).data)
+                      && getAfter(eventPath(eventId)).data.get('participant_count', 0)
+                           == get(eventPath(eventId)).data.get('participant_count', 0) + 1;
 
         // Mise à jour / suppression : uniquement les admins
         allow update, delete: if request.auth != null
@@ -44,6 +75,26 @@ service cloud.firestore {
     // ──────────────────────────────────────────
     // Fonctions utilitaires
     // ──────────────────────────────────────────
+
+    // Membre = utilisateur connecté anonymement
+    function isMember() {
+      return request.auth != null
+          && request.auth.token.firebase.sign_in_provider == 'anonymous';
+    }
+
+    // Même défaut que l'app (EventModel : is_active ?? true)
+    function isActiveEvent(eventData) {
+      return eventData.get('is_active', true) == true;
+    }
+
+    function eventPath(eventId) {
+      return /databases/$(database)/documents/events/$(eventId);
+    }
+
+    function participantPath(eventId, uid) {
+      return /databases/$(database)/documents/events/$(eventId)/participants/$(uid);
+    }
+
     function isValidParticipant() {
       let data = request.resource.data;
       return data.keys().hasAll(['nom', 'event_id', 'timestamp'])
