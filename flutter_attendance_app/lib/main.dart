@@ -19,6 +19,7 @@ Future<void> main() async {
   // Mode explicite réservé à la recette locale ; aucune configuration de
   // production ni donnée réelle n'est utilisée dans ce mode.
   const localDemo = bool.fromEnvironment('FIREBASE_EMULATORS');
+  const sharedDemo = bool.fromEnvironment('FIREBASE_RECETTE');
   const emulatorHost = String.fromEnvironment('FIREBASE_EMULATOR_HOST',
       defaultValue: '127.0.0.1');
   await Firebase.initializeApp(
@@ -30,7 +31,15 @@ Future<void> main() async {
             projectId: 'demo-cjm-attendance',
             authDomain: 'demo-cjm-attendance.firebaseapp.com',
           )
-        : DefaultFirebaseOptions.currentPlatform,
+        : sharedDemo
+            ? const FirebaseOptions(
+                apiKey: 'AIzaSyBtTvjAEA8gXSVCjVqDcLFKALG_guSg8WI',
+                appId: '1:609390357624:web:8071c512266fcf4f68918d',
+                messagingSenderId: '609390357624',
+                projectId: 'cjm-recette-sprint1-20261229',
+                authDomain: 'cjm-recette-sprint1-20261229.firebaseapp.com',
+              )
+            : DefaultFirebaseOptions.currentPlatform,
   );
   if (localDemo) {
     await FirebaseAuth.instance.useAuthEmulator(emulatorHost, 9098);

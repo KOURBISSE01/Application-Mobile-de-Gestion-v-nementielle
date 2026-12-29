@@ -92,6 +92,22 @@ simulée valide la chaîne de décodage mais pas une caméra physique de télép
 Les règles doivent être déployées avec la version intégrée après validation par
 l'équipe ; les tests locaux ne les déploient pas.
 
+## Recette partagée du Sprint 1
+
+Le projet Firebase `cjm-recette-sprint1-20261229` est séparé de la production.
+Utiliser uniquement des noms et des données fictifs sur cette version :
+
+```bash
+flutter build web --release --dart-define=FIREBASE_RECETTE=true
+npx firebase deploy --project cjm-recette-sprint1-20261229 --only hosting,firestore:rules
+```
+
+Lien de recette : https://cjm-recette-sprint1-20261229.web.app
+Autoriser la caméra dans le navigateur pour scanner un QR affiché sur un autre
+écran. Les accès administrateur sont transmis séparément, jamais dans le dépôt.
+Sans `FIREBASE_RECETTE` ni `FIREBASE_EMULATORS`, la configuration habituelle reste
+inchangée. Ne pas utiliser le mode émulateur pour cette publication.
+
 ---
 
 *Application développée pour le Club des Jeunes Motivés (CJM).*
