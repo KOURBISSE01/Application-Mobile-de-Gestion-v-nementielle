@@ -9,6 +9,7 @@ import '../../domain/entities/event_entity.dart';
 import '../../domain/entities/participant_entity.dart';
 import '../../domain/repositories/event_repository.dart';
 import '../../core/constants/app_strings.dart';
+import '../../core/errors/failures.dart';
 import '../models/event_model.dart';
 import '../models/participant_model.dart';
 
@@ -56,9 +57,7 @@ class EventRepositoryImpl implements EventRepository {
         .orderBy('created_at', descending: true)
         .snapshots()
         .map((snapshot) {
-      return snapshot.docs
-          .map((doc) => EventModel.fromFirestore(doc))
-          .toList();
+      return snapshot.docs.map((doc) => EventModel.fromFirestore(doc)).toList();
     });
   }
 
@@ -93,48 +92,55 @@ class EventRepositoryImpl implements EventRepository {
   // ENREGISTREMENT DE PRÉSENCE
   // ──────────────────────────────────────────
   @override
-  Future<void> registerAttendance({
+  Future<String> registerAttendance({
     required String eventId,
     required String nom,
     required String userId,
   }) async {
-    final batch = _firestore.batch();
-
-    // Ajouter le participant dans la sous-collection
-    final participantRef = _events
-        .doc(eventId)
-        .collection(AppStrings.participantsCollection)
-        .doc(userId);
-
-    batch.set(participantRef, {
-      'nom': nom,
-      'event_id': eventId,
-      'timestamp': FieldValue.serverTimestamp(),
-    });
-
-    // Incrémenter le compteur de participants
     final eventRef = _events.doc(eventId);
-    batch.update(eventRef, {
-      'participant_count': FieldValue.increment(1),
-    });
+    final participantRef =
+        eventRef.collection(AppStrings.participantsCollection).doc(userId);
 
-    await batch.commit();
-  }
+    try {
+      // Le SDK Web normalise les rejets du callback en erreurs Firebase.
+      // Retourner les refus métier, puis les lever hors de cette frontière.
+      final result = await _firestore.runTransaction<Object>((transaction) async {
+        final eventSnapshot = await transaction.get(eventRef);
+        if (!eventSnapshot.exists) return const EventNotFoundFailure();
+        final event = EventModel.fromFirestore(eventSnapshot);
+        if (!event.isActive) return const EventNotFoundFailure();
 
-  // ──────────────────────────────────────────
-  // VÉRIFIER DOUBLE SCAN
-  // ──────────────────────────────────────────
-  @override
-  Future<bool> isAlreadyRegistered({
-    required String eventId,
-    required String userId,
-  }) async {
-    final doc = await _events
-        .doc(eventId)
-        .collection(AppStrings.participantsCollection)
-        .doc(userId)
-        .get();
-    return doc.exists;
+        final participant = await transaction.get(participantRef);
+        if (participant.exists) return const DuplicateScanFailure();
+
+        // Ces lectures et écritures sont rejouées ensemble en cas de conflit.
+        transaction.set(participantRef, {
+          'nom': nom,
+          'event_id': eventId,
+          'timestamp': FieldValue.serverTimestamp(),
+        });
+        transaction.update(eventRef, {
+          'participant_count': FieldValue.increment(1),
+        });
+        return event.name;
+      });
+      if (result is Failure) throw result;
+      return result as String;
+    } on FirebaseException catch (error) {
+      if (error.code != 'permission-denied') rethrow;
+      // Les règles peuvent refuser le commit concurrent avant que le SDK
+      // rejoue la transaction. Relire le serveur, sans réessayer l'écriture.
+      final currentEvent =
+          await eventRef.get(const GetOptions(source: Source.server));
+      if (!currentEvent.exists ||
+          !EventModel.fromFirestore(currentEvent).isActive) {
+        throw const EventNotFoundFailure();
+      }
+      final participant =
+          await participantRef.get(const GetOptions(source: Source.server));
+      if (participant.exists) throw const DuplicateScanFailure();
+      rethrow;
+    }
   }
 
   // ──────────────────────────────────────────

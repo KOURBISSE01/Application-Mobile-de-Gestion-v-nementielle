@@ -10,7 +10,6 @@ import 'package:animate_do/animate_do.dart';
 import '../../../core/constants/app_theme.dart';
 import '../../../core/constants/app_strings.dart';
 import '../../../core/errors/failures.dart';
-import '../../../domain/usecases/register_attendance_usecase.dart';
 import '../../../presentation/providers/providers.dart';
 import '../../../data/datasources/auth_service.dart';
 import '../auth/login_selection_screen.dart';
@@ -32,7 +31,7 @@ class _ScanScreenState extends ConsumerState<ScanScreen>
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _scannerController = MobileScannerController(
-      detectionSpeed: DetectionSpeed.noDuplicates,
+      detectionSpeed: DetectionSpeed.normal,
       facing: CameraFacing.back,
       torchEnabled: false,
     );
@@ -49,7 +48,10 @@ class _ScanScreenState extends ConsumerState<ScanScreen>
   void didChangeAppLifecycleState(AppLifecycleState state) {
     switch (state) {
       case AppLifecycleState.resumed:
-        _scannerController.start();
+        if (!_isProcessing &&
+            ref.read(scannerProvider).scanState == ScanState.idle) {
+          _scannerController.start();
+        }
         break;
       case AppLifecycleState.paused:
       case AppLifecycleState.inactive:
@@ -61,42 +63,37 @@ class _ScanScreenState extends ConsumerState<ScanScreen>
   }
 
   Future<void> _onDetect(BarcodeCapture capture) async {
-    if (_isProcessing) return;
+    if (!mounted ||
+        _isProcessing ||
+        ref.read(scannerProvider).scanState != ScanState.idle) {
+      return;
+    }
 
     final barcode = capture.barcodes.firstOrNull;
     if (barcode?.rawValue == null) return;
-
-    final qrData = barcode!.rawValue!;
-
-    setState(() => _isProcessing = true);
-    _scannerController.stop();
-
     final session = ref.read(userSessionProvider);
     if (session == null) return;
 
+    setState(() => _isProcessing = true);
     ref.read(scannerProvider.notifier).setScanning();
 
     try {
-      final useCase = ref.read(registerAttendanceUseCaseProvider);
-      await useCase.call(
-        qrData: qrData,
-        nom: session.name ?? 'Inconnu',
-        userId: session.uid,
-      );
-
-      // Récupérer le nom de l'événement pour l'affichage
-      final eventId = qrData.replaceFirst('club_attendance:', '');
-      final event = await ref.read(eventRepositoryProvider).getEventById(eventId);
-
-      ref.read(scannerProvider.notifier).setSuccess(event?.name ?? 'Événement');
-    } on DuplicateScanFailure catch (e) {
-      ref.read(scannerProvider.notifier).setError(e.message);
-    } on EventNotFoundFailure catch (e) {
-      ref.read(scannerProvider.notifier).setError(e.message);
-    } on InvalidQrFailure catch (e) {
-      ref.read(scannerProvider.notifier).setError(e.message);
+      await _scannerController.stop();
+      final eventName = await ref.read(registerAttendanceUseCaseProvider).call(
+            qrData: barcode!.rawValue!,
+            nom: session.name ?? 'Inconnu',
+            userId: session.uid,
+          );
+      if (!mounted || ref.read(userSessionProvider)?.uid != session.uid) return;
+      ref.read(scannerProvider.notifier).setSuccess(eventName);
+    } on Failure catch (e) {
+      if (mounted && ref.read(userSessionProvider)?.uid == session.uid) {
+        ref.read(scannerProvider.notifier).setError(e.message);
+      }
     } catch (e) {
-      ref.read(scannerProvider.notifier).setError(AppStrings.errorGeneric);
+      if (mounted && ref.read(userSessionProvider)?.uid == session.uid) {
+        ref.read(scannerProvider.notifier).setError(AppStrings.errorGeneric);
+      }
     } finally {
       if (mounted) setState(() => _isProcessing = false);
     }
@@ -281,27 +278,47 @@ class _ScanScreenState extends ConsumerState<ScanScreen>
     return [
       // Coin haut-gauche
       Positioned(
-        top: 0, left: 0,
-        child: _Corner(size: size, thickness: thickness, color: color,
-            borderRadius: const BorderRadius.only(topLeft: Radius.circular(12))),
+        top: 0,
+        left: 0,
+        child: _Corner(
+            size: size,
+            thickness: thickness,
+            color: color,
+            borderRadius:
+                const BorderRadius.only(topLeft: Radius.circular(12))),
       ),
       // Coin haut-droit
       Positioned(
-        top: 0, right: 0,
-        child: _Corner(size: size, thickness: thickness, color: color,
-            borderRadius: const BorderRadius.only(topRight: Radius.circular(12))),
+        top: 0,
+        right: 0,
+        child: _Corner(
+            size: size,
+            thickness: thickness,
+            color: color,
+            borderRadius:
+                const BorderRadius.only(topRight: Radius.circular(12))),
       ),
       // Coin bas-gauche
       Positioned(
-        bottom: 0, left: 0,
-        child: _Corner(size: size, thickness: thickness, color: color,
-            borderRadius: const BorderRadius.only(bottomLeft: Radius.circular(12))),
+        bottom: 0,
+        left: 0,
+        child: _Corner(
+            size: size,
+            thickness: thickness,
+            color: color,
+            borderRadius:
+                const BorderRadius.only(bottomLeft: Radius.circular(12))),
       ),
       // Coin bas-droit
       Positioned(
-        bottom: 0, right: 0,
-        child: _Corner(size: size, thickness: thickness, color: color,
-            borderRadius: const BorderRadius.only(bottomRight: Radius.circular(12))),
+        bottom: 0,
+        right: 0,
+        child: _Corner(
+            size: size,
+            thickness: thickness,
+            color: color,
+            borderRadius:
+                const BorderRadius.only(bottomRight: Radius.circular(12))),
       ),
     ];
   }

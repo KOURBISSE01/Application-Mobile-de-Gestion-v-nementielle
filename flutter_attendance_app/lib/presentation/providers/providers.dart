@@ -4,7 +4,6 @@
 // ============================================================
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import '../../data/datasources/auth_service.dart';
 import '../../data/datasources/excel_service.dart';
 import '../../data/repositories/event_repository_impl.dart';
 import '../../domain/entities/event_entity.dart';
@@ -28,7 +27,8 @@ final excelServiceProvider = Provider<ExcelService>((ref) {
 // USE CASES
 // ──────────────────────────────────────────
 
-final registerAttendanceUseCaseProvider = Provider<RegisterAttendanceUseCase>((ref) {
+final registerAttendanceUseCaseProvider =
+    Provider<RegisterAttendanceUseCase>((ref) {
   return RegisterAttendanceUseCase(ref.read(eventRepositoryProvider));
 });
 
@@ -131,5 +131,7 @@ class ScannerStateData {
 
 final scannerProvider =
     StateNotifierProvider<ScannerNotifier, ScannerStateData>((ref) {
+  // Un résultat de pointage ne doit pas survivre au changement de membre.
+  ref.watch(userSessionProvider);
   return ScannerNotifier();
 });

@@ -6,6 +6,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:firebase_core/firebase_core.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'firebase_options.dart';
 import 'core/constants/app_theme.dart';
@@ -14,10 +16,28 @@ import 'presentation/screens/splash_screen.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
-  // Initialiser Firebase
+  // Mode explicite réservé à la recette locale ; aucune configuration de
+  // production ni donnée réelle n'est utilisée dans ce mode.
+  const localDemo = bool.fromEnvironment('FIREBASE_EMULATORS');
+  const emulatorHost = String.fromEnvironment('FIREBASE_EMULATOR_HOST',
+      defaultValue: '127.0.0.1');
   await Firebase.initializeApp(
-    options: DefaultFirebaseOptions.currentPlatform,
+    options: localDemo
+        ? const FirebaseOptions(
+            apiKey: 'demo-cjm-attendance',
+            appId: '1:123456789:web:demo',
+            messagingSenderId: '123456789',
+            projectId: 'demo-cjm-attendance',
+            authDomain: 'demo-cjm-attendance.firebaseapp.com',
+          )
+        : DefaultFirebaseOptions.currentPlatform,
   );
+  if (localDemo) {
+    await FirebaseAuth.instance.useAuthEmulator(emulatorHost, 9098);
+    FirebaseFirestore.instance.useFirestoreEmulator(emulatorHost, 8088);
+    FirebaseFirestore.instance.settings =
+        const Settings(persistenceEnabled: false);
+  }
 
   // Forcer l'orientation portrait
   await SystemChrome.setPreferredOrientations([

@@ -22,16 +22,11 @@ abstract class EventRepository {
   /// Récupère les participants d'un événement en temps réel
   Stream<List<ParticipantEntity>> getParticipantsStream(String eventId);
 
-  /// Enregistre la présence d'un utilisateur
-  Future<void> registerAttendance({
+  /// Enregistre atomiquement la présence et retourne le nom de l'événement.
+  /// Refuse un événement fermé ou une session déjà enregistrée.
+  Future<String> registerAttendance({
     required String eventId,
     required String nom,
-    required String userId,
-  });
-
-  /// Vérifie si un utilisateur est déjà enregistré
-  Future<bool> isAlreadyRegistered({
-    required String eventId,
     required String userId,
   });
 
