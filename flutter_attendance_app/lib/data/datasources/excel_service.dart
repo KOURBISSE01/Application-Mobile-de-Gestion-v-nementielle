@@ -1,12 +1,14 @@
 import 'dart:typed_data';
 import 'package:excel/excel.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:intl/intl.dart';
+import 'package:share_plus/share_plus.dart';
 import 'package:universal_html/html.dart' as html;
 import '../../domain/entities/participant_entity.dart';
 import '../../domain/entities/event_entity.dart';
 
 class ExcelService {
-  Future<void> exportParticipants({
+  Future<bool> exportParticipants({
     required EventEntity event,
     required List<ParticipantEntity> participants,
   }) async {
@@ -44,37 +46,37 @@ class ExcelService {
     );
 
     // ── Ligne 1 : Titre fusionné A1:D1 ──
-    sheet.merge(CellIndex.indexByString('A1'), CellIndex.indexByString('D1'));
+    sheet.merge(CellIndex.indexByString('A1'), CellIndex.indexByString('E1'));
     final titleCell = sheet.cell(CellIndex.indexByString('A1'));
     titleCell.value = TextCellValue('Club des Jeunes Motives — Rapport de Presence');
     titleCell.cellStyle = titleStyle;
 
     // ── Ligne 2 : Nom evenement ──
-    sheet.merge(CellIndex.indexByString('A2'), CellIndex.indexByString('D2'));
+    sheet.merge(CellIndex.indexByString('A2'), CellIndex.indexByString('E2'));
     sheet.cell(CellIndex.indexByString('A2')).value =
         TextCellValue('Evenement : ${event.name}');
     sheet.cell(CellIndex.indexByString('A2')).cellStyle = infoStyle;
 
     // ── Ligne 3 : Date ──
-    sheet.merge(CellIndex.indexByString('A3'), CellIndex.indexByString('D3'));
+    sheet.merge(CellIndex.indexByString('A3'), CellIndex.indexByString('E3'));
     sheet.cell(CellIndex.indexByString('A3')).value =
         TextCellValue('Date : ${DateFormat('dd/MM/yyyy').format(event.createdAt)}');
     sheet.cell(CellIndex.indexByString('A3')).cellStyle = infoStyle;
 
     // ── Ligne 4 : Lieu ──
-    sheet.merge(CellIndex.indexByString('A4'), CellIndex.indexByString('D4'));
+    sheet.merge(CellIndex.indexByString('A4'), CellIndex.indexByString('E4'));
     sheet.cell(CellIndex.indexByString('A4')).value =
         TextCellValue('Lieu : ${event.location ?? 'Non specifie'}');
     sheet.cell(CellIndex.indexByString('A4')).cellStyle = infoStyle;
 
     // ── Ligne 5 : Nombre participants ──
-    sheet.merge(CellIndex.indexByString('A5'), CellIndex.indexByString('D5'));
+    sheet.merge(CellIndex.indexByString('A5'), CellIndex.indexByString('E5'));
     sheet.cell(CellIndex.indexByString('A5')).value =
         TextCellValue('Nombre de participants : ${participants.length}');
     sheet.cell(CellIndex.indexByString('A5')).cellStyle = infoStyle;
 
     // ── Ligne 6 : Export ──
-    sheet.merge(CellIndex.indexByString('A6'), CellIndex.indexByString('D6'));
+    sheet.merge(CellIndex.indexByString('A6'), CellIndex.indexByString('E6'));
     sheet.cell(CellIndex.indexByString('A6')).value =
         TextCellValue('Exporte le : ${DateFormat('dd/MM/yyyy a HH:mm').format(DateTime.now())}');
     sheet.cell(CellIndex.indexByString('A6')).cellStyle = infoStyle;
@@ -82,7 +84,7 @@ class ExcelService {
     // ── Ligne 7 : vide ──
 
     // ── Ligne 8 : En-têtes colonnes ──
-    final headers = ['#', 'Nom Complet', 'Date', 'Heure'];
+    final headers = ['#', 'Nom complet', 'Événement', 'Date', 'Heure de pointage'];
     for (var i = 0; i < headers.length; i++) {
       final cell = sheet.cell(
         CellIndex.indexByColumnRow(columnIndex: i, rowIndex: 7),
@@ -105,11 +107,15 @@ class ExcelService {
       nomCell.value = TextCellValue(p.nom);
       if (isEven) nomCell.cellStyle = rowEvenStyle;
 
-      final dateCell = sheet.cell(CellIndex.indexByColumnRow(columnIndex: 2, rowIndex: row));
+      final eventCell = sheet.cell(CellIndex.indexByColumnRow(columnIndex: 2, rowIndex: row));
+      eventCell.value = TextCellValue(event.name);
+      if (isEven) eventCell.cellStyle = rowEvenStyle;
+
+      final dateCell = sheet.cell(CellIndex.indexByColumnRow(columnIndex: 3, rowIndex: row));
       dateCell.value = TextCellValue(DateFormat('dd/MM/yyyy').format(p.timestamp));
       if (isEven) dateCell.cellStyle = rowEvenStyle;
 
-      final heureCell = sheet.cell(CellIndex.indexByColumnRow(columnIndex: 3, rowIndex: row));
+      final heureCell = sheet.cell(CellIndex.indexByColumnRow(columnIndex: 4, rowIndex: row));
       heureCell.value = TextCellValue(DateFormat('HH:mm:ss').format(p.timestamp));
       if (isEven) heureCell.cellStyle = rowEvenStyle;
     }
@@ -117,8 +123,9 @@ class ExcelService {
     // ── Largeur colonnes ──
     sheet.setColumnWidth(0, 6);   // #
     sheet.setColumnWidth(1, 35);  // Nom
-    sheet.setColumnWidth(2, 18);  // Date
-    sheet.setColumnWidth(3, 14);  // Heure
+    sheet.setColumnWidth(2, 35);  // Événement
+    sheet.setColumnWidth(3, 18);  // Date
+    sheet.setColumnWidth(4, 20);  // Heure de pointage
 
     // ── Hauteur ligne titre ──
     sheet.setRowHeight(0, 30);
@@ -129,17 +136,25 @@ class ExcelService {
     final sanitized = event.name.replaceAll(RegExp(r'[^\w\s]'), '_');
     final fileName = 'CJM_presence_${sanitized}_${DateFormat('yyyyMMdd_HHmm').format(DateTime.now())}.xlsx';
 
-    final blob = html.Blob(
-      [bytes],
-      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    const mimeType =
+        'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+    if (kIsWeb) {
+      final blob = html.Blob([bytes], mimeType);
+      final url = html.Url.createObjectUrlFromBlob(blob);
+      final anchor = html.document.createElement('a') as html.AnchorElement;
+      anchor.href = url;
+      anchor.download = fileName;
+      html.document.body!.append(anchor);
+      anchor.click();
+      anchor.remove();
+      html.Url.revokeObjectUrl(url);
+      return true;
+    }
+
+    final result = await Share.shareXFiles(
+      [XFile.fromData(bytes, name: fileName, mimeType: mimeType)],
+      subject: fileName,
     );
-    final url = html.Url.createObjectUrlFromBlob(blob);
-    final anchor = html.document.createElement('a') as html.AnchorElement;
-    anchor.href = url;
-    anchor.download = fileName;
-    html.document.body!.append(anchor);
-    anchor.click();
-    anchor.remove();
-    html.Url.revokeObjectUrl(url);
+    return result.status == ShareResultStatus.success;
   }
 }
