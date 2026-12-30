@@ -46,7 +46,7 @@ async function transactionalAttendance(db, uid) {
   const participant = doc(db, `${eventPath}/participants/${uid}`);
   return runTransaction(db, async (tx) => {
     const snapshot = await tx.get(event);
-    if (!snapshot.exists() || !snapshot.data().is_active) throw new Error('closed');
+    if (!snapshot.exists() || !(snapshot.data().is_active ?? true)) throw new Error('closed');
     if ((await tx.get(participant)).exists()) throw new Error('duplicate');
     tx.set(participant, { nom: uid, event_id: 'atelier-a', timestamp: serverTimestamp() });
     tx.update(event, { participant_count: increment(1) });
@@ -92,6 +92,24 @@ test('deux sessions concurrentes persistent avec un compteur de deux après rele
   assert.equal(await count(), 2);
 });
 
+test('un événement ancien sans état ni compteur accepte un premier scan puis refuse le doublon', async () => {
+  await setDoc(doc(admin, eventPath), { name: 'Ancien atelier', created_at: Timestamp.fromMillis(1000) });
+  assert.equal(await transactionalAttendance(alpha, 'alpha'), 'Ancien atelier');
+  const ref = doc(alpha, `${eventPath}/participants/alpha`);
+  const first = (await getDoc(ref)).data();
+  await assert.rejects(transactionalAttendance(alpha, 'alpha'), /duplicate/);
+  await assertFails(batchAttendance(alpha, 'alpha'));
+  assert.deepEqual((await getDoc(ref)).data(), first);
+  assert.equal(await count(), 1);
+});
+
+test('après clôture, seul le RH peut encore consulter la fiche de présence', async () => {
+  await batchAttendance(alpha, 'alpha');
+  await updateDoc(doc(admin, eventPath), { is_active: false });
+  await assertFails(getDoc(doc(alpha, `${eventPath}/participants/alpha`)));
+  assert.equal((await getDoc(doc(admin, `${eventPath}/participants/alpha`))).data().nom, 'alpha');
+  assert.equal(await count(), 1);
+});
 test('un événement fermé refuse même une écriture atomique directe', async () => {
   await updateDoc(doc(admin, eventPath), { is_active: false });
   await assertFails(batchAttendance(alpha, 'alpha'));
@@ -115,7 +133,7 @@ test('une clôture entre lecture et validation empêche le pointage', async () =
     tx.update(event, { participant_count: increment(1) });
   }));
   assert.equal(await count(), 0);
-  assert.equal((await getDoc(doc(alpha, `${eventPath}/participants/alpha`))).exists(), false);
+  assert.equal((await getDoc(doc(admin, `${eventPath}/participants/alpha`))).exists(), false);
 });
 
 test('ni compteur seul, ni présence seule, ni incrément arbitraire ne sont permis', async () => {
