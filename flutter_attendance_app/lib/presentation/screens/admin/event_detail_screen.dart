@@ -127,7 +127,8 @@ class EventDetailScreen extends ConsumerWidget {
       final confirmed = await _showConfirmDialog(
         context,
         title: 'Supprimer l\'événement ?',
-        message: 'Tous les participants seront également supprimés. Cette action est irréversible.',
+        message:
+            'Tous les participants seront également supprimés. Cette action est irréversible.',
         confirmText: 'Supprimer',
         confirmColor: AppTheme.accentColor,
       );
@@ -180,8 +181,7 @@ class EventDetailScreen extends ConsumerWidget {
       builder: (_) => AlertDialog(
         backgroundColor: AppTheme.cardDark,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        title: Text(title,
-            style: const TextStyle(color: AppTheme.textPrimary)),
+        title: Text(title, style: const TextStyle(color: AppTheme.textPrimary)),
         content: Text(message,
             style: const TextStyle(color: AppTheme.textSecondary)),
         actions: [
@@ -192,8 +192,7 @@ class EventDetailScreen extends ConsumerWidget {
           ),
           ElevatedButton(
             onPressed: () => Navigator.pop(context, true),
-            style:
-                ElevatedButton.styleFrom(backgroundColor: confirmColor),
+            style: ElevatedButton.styleFrom(backgroundColor: confirmColor),
             child: Text(confirmText),
           ),
         ],
@@ -234,9 +233,12 @@ class _StatusBanner extends StatelessWidget {
           ),
           const SizedBox(width: 10),
           Text(
-            isActive ? 'Événement actif — Scan autorisé' : 'Événement fermé — Scan désactivé',
+            isActive
+                ? 'Événement actif — Scan autorisé'
+                : 'Événement fermé — Scan désactivé',
             style: TextStyle(
-              color: isActive ? AppTheme.secondaryColor : AppTheme.textSecondary,
+              color:
+                  isActive ? AppTheme.secondaryColor : AppTheme.textSecondary,
               fontWeight: FontWeight.w600,
               fontSize: 13,
             ),
@@ -345,7 +347,7 @@ class _QrSection extends StatelessWidget {
 // ──────────────────────────────────────────
 // WIDGET : Section participants
 // ──────────────────────────────────────────
-class _ParticipantsSection extends StatelessWidget {
+class _ParticipantsSection extends StatefulWidget {
   final EventEntity event;
   final List<ParticipantEntity> participants;
   final VoidCallback onExport;
@@ -357,7 +359,74 @@ class _ParticipantsSection extends StatelessWidget {
   });
 
   @override
+  State<_ParticipantsSection> createState() => _ParticipantsSectionState();
+}
+
+class _ParticipantsSectionState extends State<_ParticipantsSection> {
+  final TextEditingController _searchController = TextEditingController();
+  String _query = '';
+
+  static const Map<String, String> _diacritics = {
+    'à': 'a',
+    'á': 'a',
+    'â': 'a',
+    'ä': 'a',
+    'ã': 'a',
+    'å': 'a',
+    'ç': 'c',
+    'è': 'e',
+    'é': 'e',
+    'ê': 'e',
+    'ë': 'e',
+    'ì': 'i',
+    'í': 'i',
+    'î': 'i',
+    'ï': 'i',
+    'ñ': 'n',
+    'ò': 'o',
+    'ó': 'o',
+    'ô': 'o',
+    'ö': 'o',
+    'õ': 'o',
+    'ù': 'u',
+    'ú': 'u',
+    'û': 'u',
+    'ü': 'u',
+    'ý': 'y',
+    'ÿ': 'y',
+    'œ': 'oe',
+    'æ': 'ae',
+  };
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  static String _normalize(String value) {
+    final lower = value.trim().toLowerCase();
+    final buffer = StringBuffer();
+    for (final char in lower.split('')) {
+      buffer.write(_diacritics[char] ?? char);
+    }
+    return buffer.toString();
+  }
+
+  List<ParticipantEntity> get _filteredParticipants {
+    final normalizedQuery = _normalize(_query);
+    if (normalizedQuery.isEmpty) return widget.participants;
+    return widget.participants
+        .where((participant) =>
+            _normalize(participant.nom).contains(normalizedQuery))
+        .toList();
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final participants = widget.participants;
+    final filteredParticipants = _filteredParticipants;
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -380,8 +449,8 @@ class _ParticipantsSection extends StatelessWidget {
                 ),
                 const SizedBox(width: 10),
                 Container(
-                  padding: const EdgeInsets.symmetric(
-                      horizontal: 10, vertical: 3),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
                   decoration: BoxDecoration(
                     color: AppTheme.primaryColor.withOpacity(0.2),
                     borderRadius: BorderRadius.circular(20),
@@ -398,10 +467,10 @@ class _ParticipantsSection extends StatelessWidget {
               ],
             ),
 
-            // Bouton export Excel
+            // Bouton export Excel (exporte toujours la liste complète)
             if (participants.isNotEmpty)
               TextButton.icon(
-                onPressed: onExport,
+                onPressed: widget.onExport,
                 icon: const Icon(Icons.download_rounded,
                     size: 16, color: AppTheme.secondaryColor),
                 label: const Text(
@@ -411,6 +480,33 @@ class _ParticipantsSection extends StatelessWidget {
               ),
           ],
         ),
+
+        // Recherche par nom (insensible à la casse et aux accents)
+        if (participants.isNotEmpty) ...[
+          const SizedBox(height: 12),
+          TextField(
+            key: const ValueKey('participants-search-field'),
+            controller: _searchController,
+            onChanged: (value) => setState(() => _query = value),
+            textInputAction: TextInputAction.search,
+            style: const TextStyle(color: AppTheme.textDark, fontSize: 14),
+            decoration: InputDecoration(
+              hintText: 'Rechercher un participant...',
+              prefixIcon: const Icon(Icons.search_rounded, size: 20),
+              suffixIcon: _query.isEmpty
+                  ? null
+                  : IconButton(
+                      tooltip: 'Effacer la recherche',
+                      icon: const Icon(Icons.close_rounded, size: 18),
+                      onPressed: () {
+                        _searchController.clear();
+                        setState(() => _query = '');
+                      },
+                    ),
+              isDense: true,
+            ),
+          ),
+        ],
 
         const SizedBox(height: 12),
 
@@ -435,8 +531,34 @@ class _ParticipantsSection extends StatelessWidget {
                 ),
                 Text(
                   'Partagez le QR Code pour commencer',
+                  style: TextStyle(color: AppTheme.textSecondary, fontSize: 12),
+                ),
+              ],
+            ),
+          )
+        else if (filteredParticipants.isEmpty)
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(32),
+            decoration: BoxDecoration(
+              color: AppTheme.cardDark,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: Colors.white10),
+            ),
+            child: const Column(
+              children: [
+                Icon(Icons.search_off_rounded, size: 40, color: Colors.white54),
+                SizedBox(height: 12),
+                Text(
+                  'Aucun participant trouvé',
                   style: TextStyle(
-                      color: AppTheme.textSecondary, fontSize: 12),
+                      color: Colors.white, fontWeight: FontWeight.w600),
+                ),
+                SizedBox(height: 4),
+                Text(
+                  'Essayez un autre nom ou effacez la recherche',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(color: Colors.white70, fontSize: 12),
                 ),
               ],
             ),
@@ -445,10 +567,13 @@ class _ParticipantsSection extends StatelessWidget {
           ListView.separated(
             shrinkWrap: true,
             physics: const NeverScrollableScrollPhysics(),
-            itemCount: participants.length,
+            itemCount: filteredParticipants.length,
             separatorBuilder: (_, __) => const SizedBox(height: 8),
             itemBuilder: (_, i) {
-              final p = participants[i];
+              final p = filteredParticipants[i];
+              final originalIndex =
+                  participants.indexWhere((item) => item.id == p.id);
+              final rank = originalIndex >= 0 ? originalIndex + 1 : i + 1;
               return Container(
                 padding: const EdgeInsets.all(16),
                 decoration: BoxDecoration(
@@ -463,9 +588,7 @@ class _ParticipantsSection extends StatelessWidget {
                       backgroundColor: AppTheme.primaryColor.withOpacity(0.2),
                       radius: 20,
                       child: Text(
-                        p.nom.isNotEmpty
-                            ? p.nom[0].toUpperCase()
-                            : '?',
+                        p.nom.isNotEmpty ? p.nom[0].toUpperCase() : '?',
                         style: const TextStyle(
                           color: AppTheme.primaryColor,
                           fontWeight: FontWeight.bold,
@@ -482,26 +605,27 @@ class _ParticipantsSection extends StatelessWidget {
                             p.nom,
                             style: const TextStyle(
                               fontWeight: FontWeight.w600,
-                              color: AppTheme.textPrimary,
+                              color: Colors.white,
                             ),
                           ),
                           const SizedBox(height: 2),
                           Text(
-                            DateFormat('dd/MM/yyyy — HH:mm:ss').format(p.timestamp),
+                            DateFormat('dd/MM/yyyy — HH:mm:ss')
+                                .format(p.timestamp),
                             style: const TextStyle(
                               fontSize: 11,
-                              color: AppTheme.textSecondary,
+                              color: Colors.white70,
                             ),
                           ),
                         ],
                       ),
                     ),
 
-                    // Numéro de rang
+                    // Numéro de rang dans la liste complète
                     Text(
-                      '#${i + 1}',
+                      '#$rank',
                       style: const TextStyle(
-                        color: AppTheme.textSecondary,
+                        color: Colors.white60,
                         fontSize: 13,
                       ),
                     ),
