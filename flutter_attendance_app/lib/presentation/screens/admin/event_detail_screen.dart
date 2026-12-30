@@ -148,21 +148,38 @@ class EventDetailScreen extends ConsumerWidget {
     WidgetRef ref,
     List<ParticipantEntity> participants,
   ) async {
+    if (participants.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Aucun participant à exporter.')),
+      );
+      return;
+    }
+
     try {
       final excelService = ref.read(excelServiceProvider);
-      await excelService.exportParticipants(
+      final exported = await excelService.exportParticipants(
         event: event,
         participants: participants,
       );
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text(AppStrings.exportSuccess)),
+          SnackBar(
+            content: Text(
+              exported
+                  ? AppStrings.exportSuccess
+                  : 'Partage annulé ou indisponible. Le fichier n’a pas été exporté.',
+            ),
+          ),
         );
       }
     } catch (e) {
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Erreur export: $e')),
+          const SnackBar(
+            content: Text(
+              'Export Excel impossible. Vérifiez l’accès au partage ou réessayez.',
+            ),
+          ),
         );
       }
     }
